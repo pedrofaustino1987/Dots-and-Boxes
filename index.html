@@ -1,0 +1,1056 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Juego de Puntos y Cajas (Dots and Boxes) con Quiz Freire</title>
+    <style>
+        /* --- CSS3 (Responsive) --- */
+        :root {
+            --board-dots: 6; 
+            --board-boxes: 5; 
+            --max-spacing: 50px; /* Max size for a single box on desktop */
+            --min-spacing: 12vw; /* Base responsive size for mobile (6 dots = 5 spaces, approx 60vw total) */
+            --line-thickness: 5px; /* Base thickness */
+            
+            /* Calculated dynamic dot spacing (Responsive unit for the grid) */
+            --dot-spacing: min(var(--max-spacing), var(--min-spacing)); 
+            --board-dim: calc(var(--board-dots) * var(--dot-spacing));
+
+            --dot-color: #4CAF50; 
+            --p1-color: #FF5733; 
+            --p2-color: #00A8E8; 
+        }
+
+        body {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            margin: 0;
+            background-color: #f0f0f0;
+            font-family: Arial, sans-serif;
+            /* Mobile First: Stack vertically */
+            flex-direction: column; 
+            padding: 10px;
+        }
+
+        .game-container {
+            display: flex;
+            /* Mobile First: Stack vertically */
+            flex-direction: column; 
+            align-items: center;
+            gap: 15px; /* Reduced gap for mobile */
+            padding: 15px;
+            background-color: white;
+            border-radius: 10px;
+            box-shadow: 0 4px 8px rgba(0, 0, 0, 0.1);
+            width: 95%; 
+            max-width: 900px;
+        }
+
+        .board-wrapper {
+            position: relative;
+            /* Responsive Sizing based on dynamic dot-spacing */
+            width: var(--board-dim); 
+            height: var(--board-dim);
+            margin: 0 auto;
+            opacity: 0; 
+            pointer-events: none;
+            transition: opacity 0.5s;
+        }
+
+        .board-wrapper.active {
+            opacity: 1;
+            pointer-events: auto;
+        }
+        
+        /* Estilos de cuadrículas, puntos y líneas */
+        .dots-grid {
+            position: absolute;
+            top: 0;
+            left: 0;
+            display: grid;
+            /* Uses the calculated responsive dot-spacing */
+            grid-template-columns: repeat(var(--board-dots), var(--dot-spacing));
+            grid-template-rows: repeat(var(--board-dots), var(--dot-spacing));
+            z-index: 10;
+        }
+
+        .dot {
+            /* Responsive thickness for small screens */
+            width: clamp(3px, 1vmin, var(--line-thickness)); 
+            height: clamp(3px, 1vmin, var(--line-thickness));
+            background-color: var(--dot-color);
+            border-radius: 50%;
+            align-self: center;
+            justify-self: center;
+            cursor: pointer;
+            z-index: 20;
+            transition: background-color 0.1s;
+        }
+        
+        .lines-grid {
+            position: absolute;
+            /* Offsets are based on dot-spacing */
+            top: calc(var(--dot-spacing) / 2);
+            left: calc(var(--dot-spacing) / 2);
+            /* Size is based on N-1 boxes */
+            grid-template-columns: repeat(var(--board-boxes), var(--dot-spacing));
+            grid-template-rows: repeat(var(--board-boxes), var(--dot-spacing));
+            z-index: 5;
+            display: grid;
+        }
+
+        .box {
+            position: relative;
+            width: var(--dot-spacing);
+            height: var(--dot-spacing);
+        }
+
+        .box-line {
+            position: absolute;
+            background-color: transparent;
+            cursor: default; 
+            transition: background-color 0.1s ease;
+            pointer-events: none; 
+        }
+
+        .box-line.h {
+            top: calc(-1 * var(--line-thickness) / 2);
+            left: 0;
+            width: 100%;
+            /* Responsive line thickness */
+            height: clamp(3px, 1vmin, var(--line-thickness));
+        }
+
+        .box-line.v {
+            top: 0;
+            left: calc(-1 * var(--line-thickness) / 2);
+            /* Responsive line thickness */
+            width: clamp(3px, 1vmin, var(--line-thickness));
+            height: 100%;
+        }
+        
+        .box.p1-closed .box-label {
+            background-color: var(--p1-color);
+        }
+        .box.p2-closed .box-label {
+            background-color: var(--p2-color);
+        }
+
+        .box-label {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-size: 30px;
+            font-weight: bold;
+            color: white;
+            opacity: 0.5;
+            pointer-events: none;
+        }
+
+        /* Celular/Dado (Responsive) */
+        .phone-display {
+            width: 90vw; /* Wide on mobile */
+            max-width: 300px; /* Capped for desktop */
+            height: auto; /* Let content define height */
+            background-color: #ff6347;
+            border-radius: 20px;
+            border: 5px solid black;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            box-shadow: inset 0 0 10px rgba(0, 0, 0, 0.5);
+            position: relative;
+            text-align: center;
+            color: white;
+            padding: 15px 10px; /* Increased padding */
+            cursor: pointer; 
+            box-sizing: border-box;
+        }
+        
+        .phone-center-dot {
+            width: 80px;
+            height: 80px;
+            background-color: black;
+            border-radius: 50%;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-size: 14px;
+            font-weight: bolder;
+        }
+
+        .phone-center-dot.dice {
+            font-size: 40px; 
+            font-weight: bold;
+        }
+
+        .phone-message {
+            height: 40px;
+            margin-top: 5px;
+            font-size: 14px;
+        }
+        
+        .phone-score {
+            margin-top: 15px;
+            font-size: 16px;
+            font-weight: bold;
+            text-align: left;
+        }
+
+        .control-panel {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            margin-top: 20px;
+            width: 100%;
+        }
+
+        .start-button, .restart-button {
+            padding: 10px 20px;
+            font-size: 16px;
+            cursor: pointer;
+            background-color: #007bff;
+            color: white;
+            border: none;
+            border-radius: 5px;
+            margin-bottom: 10px;
+        }
+        
+        .restart-button {
+             display: none; 
+        }
+        
+        /* Media Query for larger screens (Tablet/Desktop) */
+        @media (min-width: 768px) {
+            /* Override responsive sizing for desktop */
+            :root {
+                --min-spacing: 50px; /* Force max spacing for desktop */
+            }
+
+            .game-container {
+                flex-direction: row; /* Side-by-side */
+                gap: 30px;
+                width: auto;
+            }
+            
+            /* Revert dot and line thickness to fixed desktop size */
+            .dot {
+                width: var(--line-thickness); 
+                height: var(--line-thickness);
+            }
+            .box-line.h {
+                height: var(--line-thickness);
+            }
+            .box-line.v {
+                width: var(--line-thickness);
+            }
+
+            .phone-display {
+                width: 180px;
+                height: 300px;
+            }
+        }
+        
+        /* Estilos de Quiz (Responsive) */
+        .question-box, .final-question-box {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background-color: rgba(0, 0, 0, 0.95);
+            color: white;
+            display: none; 
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            padding: 10px;
+            text-align: center;
+            z-index: 100;
+        }
+        
+        .question-box.visible, .final-question-box.visible {
+            display: flex;
+        }
+        
+        .answer-button, #submitFinalAnswer, #arbitrationControls button {
+            font-size: clamp(14px, 4vw, 18px); 
+            padding: 10px 15px;
+            margin: 5px;
+            border-radius: 5px;
+            cursor: pointer;
+        }
+        
+        .answer-button {
+            background-color: #4CAF50;
+            color: white;
+            border: none;
+        }
+        
+        /* Estilos del Quiz Final (Reformulación) */
+        #finalAnswerInput {
+            width: 95%; /* Take almost full width of the overlay */
+            max-width: 600px;
+            padding: 10px;
+            margin: 20px 0;
+            font-size: 16px;
+            box-sizing: border-box;
+            color: #333;
+        }
+        
+        #submitFinalAnswer {
+            padding: 15px 30px;
+            font-size: 18px;
+            background-color: #ffc107;
+            color: black;
+            border: none;
+            border-radius: 8px;
+        }
+        
+        #arbitrationControls {
+            padding: 15px;
+            background-color: #333;
+            border-radius: 10px;
+            margin-top: 20px !important;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+        
+        #arbitrationControls p {
+            margin: 0;
+        }
+    </style>
+</head>
+<body>
+    <div class="game-container">
+        <div class="board-wrapper" id="boardWrapper">
+            <div class="dots-grid" id="dotsGrid"></div>
+            <div class="lines-grid" id="linesGrid"></div>
+        </div>
+        
+        <div class="phone-display" id="phoneDisplay">
+            <p>TURNO:</p>
+            <div class="phone-center-dot" id="phoneCenterDot">INICIO</div>
+            <p id="phoneMessage" class="phone-message">Pulsa Iniciar Juego</p>
+            <div class="phone-score">
+                <p id="scoreP1" style="color: var(--p1-color);">P1: 0</p>
+                <p id="scoreP2" style="color: var(--p2-color);">P2: 0</p>
+            </div>
+            
+            <div class="control-panel">
+                <button class="start-button" id="startButton">INICIAR JUEGO</button>
+                <button class="restart-button" id="restartButton">Reiniciar Juego</button>
+            </div>
+        </div>
+    </div>
+    
+    <div class="question-box" id="questionBox">
+        <h2 id="quizHeader"></h2>
+        <p id="gameQuestion"></p>
+        <div id="answerOptions"></div>
+    </div>
+    
+    <div class="final-question-box" id="finalQuestionBox">
+        <h2 id="finalHeader"></h2>
+        <p id="finalQuestionText"></p>
+        <textarea id="finalAnswerInput" rows="5" placeholder="Escribe tu reformulación aquí... (Mínimo 20 caracteres)"></textarea>
+        <button id="submitFinalAnswer">Enviar Respuesta</button>
+        <div id="arbitrationControls" style="display: none;">
+            <p style="margin-bottom: 10px; font-weight: bold;">Juicio del Árbitro (Profesor/a):</p>
+            <button id="arbitrateCorrect" style="background-color: #28a745;">¡Correcto! Gana el Jugador/a</button>
+            <button id="arbitrateIncorrect" style="background-color: #dc3545;">¡Incorrecto! Pasa el turno</button>
+        </div>
+    </div>
+
+    <script>
+        // --- JAVASCRIPT ---
+        const boardWrapper = document.getElementById('boardWrapper');
+        const phoneDisplay = document.getElementById('phoneDisplay');
+        const phoneCenterDot = document.getElementById('phoneCenterDot');
+        const phoneMessage = document.getElementById('phoneMessage'); 
+        const startButton = document.getElementById('startButton');
+        const restartButton = document.getElementById('restartButton');
+        const questionBox = document.getElementById('questionBox');
+        const dotsGrid = document.getElementById('dotsGrid');
+        const linesGrid = document.getElementById('linesGrid');
+        const scoreP1 = document.getElementById('scoreP1');
+        const scoreP2 = document.getElementById('scoreP2');
+        const quizHeader = document.getElementById('quizHeader');
+        const gameQuestion = document.getElementById('gameQuestion');
+        const answerOptions = document.getElementById('answerOptions');
+        
+        // Elementos del Quiz Final
+        const finalQuestionBox = document.getElementById('finalQuestionBox');
+        const finalHeader = document.getElementById('finalHeader');
+        const finalQuestionText = document.getElementById('finalQuestionText');
+        const finalAnswerInput = document.getElementById('finalAnswerInput');
+        const submitFinalAnswer = document.getElementById('submitFinalAnswer');
+        const arbitrationControls = document.getElementById('arbitrationControls');
+        const arbitrateCorrect = document.getElementById('arbitrateCorrect');
+        const arbitrateIncorrect = document.getElementById('arbitrateIncorrect');
+        
+        const PLAYER_ONE = 1;
+        const PLAYER_TWO = 2;
+        const DOTS_N = 6;
+        const BOXES_M = DOTS_N - 1;
+        const TOTAL_BOXES = BOXES_M * BOXES_M;
+
+        let currentPlayer = PLAYER_ONE;
+        let gameActive = false;
+        let scores = { [PLAYER_ONE]: 0, [PLAYER_TWO]: 0 };
+        let lines = []; 
+        let isDiceRolled = false;
+        let movesRemaining = 0;
+        let quizActive = false; // Bandera para preguntas de inicio y línea (Multiple Choice)
+        let quizPlayer = PLAYER_ONE; 
+        let p1AnswerCorrect = null;
+        let p2AnswerCorrect = null;
+
+        let firstDotClicked = null; 
+        let currentLineSegments = [];
+        let dotCoordsForFinalization = {};
+        
+        // Variables para el Desafío Final
+        let availableInitialQuizzes = []; 
+        let availableLineQuizzes = []; 
+        let availableFinalQuizzes = [];
+        let originalWinner = null;
+        let currentFinalPlayer = null;
+        let currentFinalQuiz = null;
+
+        const playerColors = { [PLAYER_ONE]: 'var(--p1-color)', [PLAYER_TWO]: 'var(--p2-color)' };
+        const playerNames = { [PLAYER_ONE]: 'Jugador 1', [PLAYER_TWO]: 'Jugador 2' };
+        
+        // --- BANCO DE QUIZ DE INICIO (Multiple Choice) ---
+        const initialQuizBank = [
+            {
+                question: "¿Cuál es el objetivo fundamental de la pedagogía de Paulo Freire?",
+                options: [
+                    "Acumular conocimientos y adaptarse al orden social establecido.",
+                    "Superar, liberarse o salir de una situación opresiva, injusta o insatisfactoria.", 
+                    "Promover la memoria mecánica y la obediencia a la autoridad."
+                ],
+                correctIndex: 1
+            },
+            {
+                question: "¿Cuál es la característica principal de la relación entre profesor y alumno en la 'Educación Bancaria' descrita por Freire?",
+                options: [
+                    "El profesor deposita conocimientos en el alumno, considerándolo un recipiente vacío.", 
+                    "El diálogo y la horizontalidad son la base de la transferencia de saberes.",
+                    "Ambos investigan el mundo, actuando como co-aprendices mutuos."
+                ],
+                correctIndex: 0
+            },
+             {
+                question: "¿Qué tipo de conciencia describe Freire como la transición de la ingenuidad a la crítica?",
+                options: [
+                    "Conciencia Crítica",
+                    "Conciencia Intransitiva",
+                    "Conciencia Transitiva",
+                ],
+                correctIndex: 2
+            },
+            {
+                question: "¿Qué significa 'Praxis' en el contexto del pensamiento de Freire?",
+                options: [
+                    "La repetición mecánica de ideas.",
+                    "La teoría separada de la realidad.",
+                    "La unidad indisoluble entre acción y reflexión.",
+                ],
+                correctIndex: 2
+            },
+        ];
+
+        // --- BANCO DE QUIZ PARA CADA LÍNEA TRAZADA (Multiple Choice) ---
+        const lineQuizBank = [
+            {
+                question: "¿Cómo llama Freire a la educación donde el profesor 'deposita' conocimientos en el alumno?",
+                options: ["Educación Problematizadora", "Educación Bancaria", "Educación Dialógica"],
+                correctIndex: 1
+            },
+            {
+                question: "¿Qué concepto freireano implica la acción y reflexión del hombre sobre su mundo para transformarlo?",
+                options: ["Transferencia", "Praxis", "Acumulación"],
+                correctIndex: 1
+            },
+            {
+                question: "¿Cuál es el rol principal del alumno en la 'Educación Problematizadora'?",
+                options: ["Ser un recipiente pasivo", "Ser un co-investigador activo", "Ser un mero oyente"],
+                correctIndex: 1
+            },
+            {
+                question: "Según Freire, ¿qué elemento es fundamental para el proceso de enseñanza-aprendizaje?",
+                options: ["Memorización y repetición", "El silencio", "El diálogo"],
+                correctIndex: 2
+            },
+            {
+                question: "¿El analfabetismo, para Freire, es solo una cuestión de falta de letras?",
+                options: ["Sí, es un problema meramente técnico.", "No, es un reflejo de opresión cultural y política.", "Es un problema genético."],
+                correctIndex: 1
+            },
+            {
+                question: "¿Qué tipo de conciencia, según Freire, es ingenua y fatalista, creyendo que los problemas son inevitables?",
+                options: ["Conciencia Crítica", "Conciencia Transitiva", "Conciencia Intransitiva"],
+                correctIndex: 2
+            },
+            {
+                question: "¿Cuál de estas obras NO es una autoría principal de Paulo Freire?",
+                options: ["Pedagogía del Oprimido", "La Educación como Práctica de la Libertad", "El Capital"],
+                correctIndex: 2
+            },
+            {
+                question: "Freire promueve la relación horizontal entre profesor y alumno, ¿qué término la describe mejor?",
+                options: ["Autoritarismo", "Diálogo", "Depósito"],
+                correctIndex: 1
+            }
+        ];
+        
+        // --- BANCO DE QUIZ FINAL (Reformulación: Respuesta Abierta) ---
+        const finalQuizBank = [
+            {
+                question: "Explica con tus propias palabras la diferencia esencial entre la **'Educación Bancaria'** y la **'Educación Problematizadora'** de Paulo Freire, y qué rol juega el diálogo en cada una.",
+                keywords: ["depósito", "vertical", "pasivo", "diálogo", "horizontal", "crítica"] 
+            },
+            {
+                question: "Reformula el concepto de **'Praxis'** de Freire, y menciona por qué la unidad entre acción y reflexión es central para la Liberación.",
+                keywords: ["acción", "reflexión", "transformación", "unidad"]
+            },
+            {
+                question: "¿Cómo se relaciona la **'Conciencia Crítica'** con el proceso de alfabetización propuesto por Freire? Detalla el 'leer el mundo' y el 'leer la palabra'.",
+                keywords: ["leer el mundo", "leer la palabra", "opresión", "contexto"]
+            }
+        ];
+
+        // Función de utilidad para barajar un array
+        function shuffleArray(array) {
+            for (let i = array.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [array[i], array[j]] = [array[j], array[i]];
+            }
+        }
+
+        // Función para obtener una pregunta no repetida (para las líneas)
+        function getLineQuiz() {
+            if (availableLineQuizzes.length === 0) {
+                availableLineQuizzes = [...lineQuizBank]; 
+                shuffleArray(availableLineQuizzes);
+            }
+            return availableLineQuizzes.pop();
+        }
+        
+        // --- LÓGICA DEL DADO Y DISPLAY ---
+        function rollDice() {
+            if (!gameActive || isDiceRolled) return;
+
+            const diceValue = Math.floor(Math.random() * 6) + 1;
+            movesRemaining = diceValue;
+            isDiceRolled = true;
+
+            phoneCenterDot.classList.add('dice');
+            phoneCenterDot.textContent = diceValue;
+            phoneMessage.textContent = `¡Sacas un ${diceValue}! Haz clic en dos puntos adyacentes.`;
+            
+            phoneDisplay.classList.add('inactive');
+            phoneDisplay.removeEventListener('click', rollDice);
+        }
+
+        function updatePhoneDisplay(message = playerNames[currentPlayer]) {
+            phoneDisplay.style.backgroundColor = playerColors[currentPlayer];
+            
+            if (!gameActive) {
+                phoneCenterDot.textContent = 'FIN'
+                phoneCenterDot.classList.remove('dice');
+                phoneMessage.textContent = message;
+                phoneDisplay.classList.add('inactive');
+            } else if (!isDiceRolled) {
+                phoneCenterDot.textContent = 'DADO';
+                phoneCenterDot.classList.remove('dice');
+                phoneMessage.textContent = `¡Turno de P${currentPlayer}! Clica aquí para tirar.`;
+                phoneDisplay.classList.remove('inactive');
+                phoneDisplay.addEventListener('click', rollDice);
+            } else {
+                phoneCenterDot.textContent = movesRemaining;
+                phoneCenterDot.classList.add('dice');
+                phoneMessage.textContent = `Te quedan: ${movesRemaining} líneas por unir.`;
+                phoneDisplay.classList.add('inactive');
+            }
+
+            scoreP1.textContent = `P1: ${scores[PLAYER_ONE]}`;
+            scoreP2.textContent = `P2: ${scores[PLAYER_TWO]}`;
+
+            if (!gameActive && scores[PLAYER_ONE] + scores[PLAYER_TWO] === TOTAL_BOXES) {
+                restartButton.style.display = 'block';
+            } else if (gameActive) {
+                restartButton.style.display = 'none';
+            }
+        }
+
+        function switchTurn() {
+            if (gameActive) {
+                isDiceRolled = false;
+                movesRemaining = 0;
+                currentPlayer = (currentPlayer === PLAYER_ONE) ? PLAYER_TWO : PLAYER_ONE;
+                updatePhoneDisplay();
+            }
+        }
+        
+        // --- LÓGICA DE FIN DE JUEGO (Activa el Desafío Final) ---
+        function checkGameOver() {
+            const totalScore = scores[PLAYER_ONE] + scores[PLAYER_TWO];
+            if (totalScore === TOTAL_BOXES) {
+                gameActive = false;
+                
+                // ÚNICO PUNTO de llamada a la pregunta de reformulación
+                startFinalChallenge();
+                
+                return true;
+            }
+            return false;
+        }
+
+        // --- FUNCIONES DEL DESAFÍO FINAL (PREGUNTA DE REFORMULACIÓN) ---
+
+        function startFinalChallenge() {
+            let winner = null;
+            if (scores[PLAYER_ONE] > scores[PLAYER_TWO]) {
+                winner = PLAYER_ONE;
+            } else if (scores[PLAYER_TWO] > scores[PLAYER_ONE]) {
+                winner = PLAYER_TWO;
+            } else {
+                // Empate: Empieza el Jugador 1 (o quien más cajas cerró, que es P1 en caso de empate inicial)
+                winner = PLAYER_ONE; 
+            }
+
+            originalWinner = winner;
+            currentFinalPlayer = winner;
+            
+            // Llenar y barajar el pozo de preguntas finales
+            availableFinalQuizzes = [...finalQuizBank];
+            shuffleArray(availableFinalQuizzes);
+
+            // Ocultar el display principal y mostrar el Desafío Final
+            phoneDisplay.style.display = 'none';
+            
+            showFinalQuestion();
+        }
+
+        function showFinalQuestion() {
+            if (availableFinalQuizzes.length === 0) {
+                // Si todas las preguntas se usaron en el bucle, rellenar y barajar de nuevo
+                availableFinalQuizzes = [...finalQuizBank];
+                shuffleArray(availableFinalQuizzes);
+            }
+            
+            currentFinalQuiz = availableFinalQuizzes.pop();
+
+            finalHeader.textContent = `¡DESAFÍO FINAL! Turno de ${playerNames[currentFinalPlayer]}`;
+            
+            let message = `**Jugador que más cajas cerró:** ${playerNames[originalWinner]} <br> `;
+            message += `**Puntaje Final:** P1: ${scores[PLAYER_ONE]} vs P2: ${scores[PLAYER_TWO]}`;
+            message += `<br><br> **PREGUNTA DE REFORMULACIÓN:** <span style="color: yellow; font-weight: bold;">${currentFinalQuiz.question}</span>`;
+            
+            finalQuestionText.innerHTML = message;
+            
+            finalAnswerInput.value = '';
+            finalQuestionBox.classList.add('visible');
+            finalQuestionBox.style.display = 'flex';
+            submitFinalAnswer.style.display = 'block';
+            arbitrationControls.style.display = 'none'; 
+            
+            arbitrateCorrect.textContent = `¡Correcto! ${playerNames[currentFinalPlayer]} GANA EL JUEGO`;
+            arbitrateIncorrect.textContent = `¡Incorrecto! Pasa el turno a ${playerNames[currentFinalPlayer === PLAYER_ONE ? PLAYER_TWO : PLAYER_ONE]}`;
+        }
+
+        function handleArbitration(isCorrect) {
+            finalAnswerInput.value = ''; 
+            
+            if (isCorrect) {
+                finalQuestionBox.classList.remove('visible');
+                finalQuestionBox.style.display = 'none';
+                
+                const finalWinner = playerNames[currentFinalPlayer];
+                alert(`¡RESPUESTA CORRECTA! El/la ganador/a definitivo/a es: ${finalWinner}`);
+                
+                phoneDisplay.style.display = 'flex';
+                updatePhoneDisplay(`¡${finalWinner} GANA! (Final)`);
+            } else {
+                const loser = playerNames[currentFinalPlayer];
+                currentFinalPlayer = (currentFinalPlayer === PLAYER_ONE) ? PLAYER_TWO : PLAYER_ONE;
+                alert(`Respuesta incorrecta de ${loser}. Pasa el turno a ${playerNames[currentFinalPlayer]} con una nueva pregunta.`);
+                
+                showFinalQuestion(); 
+            }
+        }
+        
+        // --- ASIGNACIÓN DE EVENTOS DEL DESAFÍO FINAL ---
+        submitFinalAnswer.onclick = () => {
+            if (finalAnswerInput.value.trim().length < 20) {
+                alert("Por favor, escribe una respuesta más completa (mínimo 20 caracteres) para que el árbitro pueda evaluarla.");
+                return;
+            }
+            submitFinalAnswer.style.display = 'none';
+            arbitrationControls.style.display = 'block';
+        };
+        
+        arbitrateCorrect.onclick = () => handleArbitration(true);
+        arbitrateIncorrect.onclick = () => handleArbitration(false);
+        
+        // --- LÓGICA DEL JUEGO (LÍNEAS Y QUIZ MC) ---
+        
+        function getLineSegments(dotA, dotB) {
+            const segments = [];
+            const rMin = Math.min(dotA.r, dotB.r);
+            const cMin = Math.min(dotA.c, dotB.c);
+            
+            if (dotA.r === dotB.r) { 
+                const boxR = dotA.r; 
+                const boxC = cMin; 
+                
+                if (boxR < BOXES_M) { segments.push({ r: boxR, c: boxC, dir: 0 }); } 
+                if (boxR > 0) { segments.push({ r: boxR - 1, c: boxC, dir: 2 }); } 
+            } else if (dotA.c === dotB.c) { 
+                const boxR = rMin; 
+                const boxC = dotA.c;
+                
+                if (boxC < BOXES_M) { segments.push({ r: boxR, c: boxC, dir: 3 }); } 
+                if (boxC > 0) { segments.push({ r: boxR, c: boxC - 1, dir: 1 }); } 
+            }
+            
+            return segments;
+        }
+
+        function updateLineDrawing(segments, playerID, action = 'draw') {
+            let lineExists = false;
+            segments.forEach(({ r: boxR, c: boxC, dir: boxDir }) => {
+                if (lines[boxR] && lines[boxR][boxC]) {
+                    if (action === 'check' && lines[boxR][boxC][boxDir] !== 0) {
+                         lineExists = true;
+                    }
+                    if (action === 'draw') {
+                        lines[boxR][boxC][boxDir] = playerID;
+                    } else if (action === 'erase') {
+                        lines[boxR][boxC][boxDir] = 0;
+                    }
+                    const boxElement = linesGrid.children[boxR * BOXES_M + boxC];
+                    if (boxElement) {
+                        const lineElement = Array.from(boxElement.children).find(child => 
+                            child.classList.contains('box-line') && parseInt(child.dataset.dir) === boxDir
+                        );
+                        if (lineElement) {
+                            if (action === 'draw') {
+                                lineElement.classList.add('marked');
+                                lineElement.style.backgroundColor = playerColors[playerID];
+                            } else if (action === 'erase') {
+                                lineElement.classList.remove('marked');
+                                lineElement.style.backgroundColor = 'transparent';
+                            }
+                        }
+                    }
+                }
+            });
+            return lineExists;
+        }
+
+        function checkAndCloseBoxesFromDots(segments) {
+            let boxClosed = false;
+            segments.forEach(({ r: boxR, c: boxC }) => {
+                const box = linesGrid.children[boxR * BOXES_M + boxC];
+                const isClosed = (lines[boxR][boxC][0] && lines[boxR][boxC][1] && lines[boxR][boxC][2] && lines[boxR][boxC][3]);
+                if (isClosed && !box.classList.contains('p1-closed') && !box.classList.contains('p2-closed')) {
+                    box.classList.add(`p${currentPlayer}-closed`);
+                    box.querySelector('.box-label').textContent = currentPlayer;
+                    scores[currentPlayer]++;
+                    boxClosed = true;
+                }
+            });
+            return boxClosed;
+        }
+
+        function showLineQuestion(r1, c1, r2, c2, segments) {
+            quizActive = true;
+            currentLineSegments = segments;
+            dotCoordsForFinalization = { r1, c1, r2, c2 };
+
+            const currentQuiz = getLineQuiz(); 
+
+            quizHeader.textContent = `¡Pregunta por la línea! (Turno de P${currentPlayer})`;
+            gameQuestion.textContent = currentQuiz.question;
+            answerOptions.innerHTML = '';
+            
+            currentQuiz.options.forEach((option, index) => {
+                const button = document.createElement('button');
+                button.classList.add('answer-button');
+                button.textContent = option;
+                button.onclick = () => checkLineAnswer(index, currentQuiz.correctIndex);
+                answerOptions.appendChild(button);
+            });
+
+            questionBox.classList.add('visible');
+        }
+
+        function checkLineAnswer(selectedIndex, correctIndex) {
+            if (!quizActive) return;
+            
+            const isCorrect = (selectedIndex === correctIndex);
+            
+            quizActive = false;
+            questionBox.classList.remove('visible');
+            
+            finalizeLineMove(isCorrect);
+        }
+
+        function finalizeLineMove(isCorrect) {
+            movesRemaining--; 
+            
+            if (isCorrect) {
+                const boxClosed = checkAndCloseBoxesFromDots(currentLineSegments);
+                
+                let message = "¡Correcto!";
+
+                if (checkGameOver()) return; 
+
+                if (boxClosed) {
+                    movesRemaining++; 
+                    message += ` Ganas un movimiento extra por la caja cerrada.`;
+                }
+                
+                if (movesRemaining === 0) {
+                    alert(message + " - ¡Cambio de turno!");
+                    switchTurn();
+                } else {
+                    alert(message + " Continúa tu turno.");
+                    updatePhoneDisplay(); 
+                }
+            } else {
+                updateLineDrawing(currentLineSegments, currentPlayer, 'erase');
+                
+                alert(`¡Incorrecto! La línea se borra y pierdes el resto de tus movimientos. ¡Cambio de turno!`);
+                switchTurn(); 
+            }
+            
+            currentLineSegments = [];
+            dotCoordsForFinalization = {};
+        }
+
+        function handleDotClick(event) {
+            if (!gameActive || !isDiceRolled || movesRemaining === 0 || quizActive) {
+                if(gameActive && !isDiceRolled) alert(`¡${playerNames[currentPlayer]}, primero debes tirar el dado en el celular!`);
+                if(quizActive) alert(`¡Debes responder la pregunta primero!`);
+                return;
+            }
+
+            const clickedDot = event.target;
+            const r2 = parseInt(clickedDot.dataset.r);
+            const c2 = parseInt(clickedDot.dataset.c);
+            
+            if (firstDotClicked === null) {
+                firstDotClicked = { r: r2, c: c2, element: clickedDot };
+                clickedDot.style.backgroundColor = playerColors[currentPlayer]; 
+                phoneMessage.textContent = `Punto inicial seleccionado. Elige el punto adyacente.`;
+            } else {
+                const r1 = firstDotClicked.r;
+                const c1 = firstDotClicked.c;
+                const dot1Element = firstDotClicked.element;
+                
+                if (r1 === r2 && c1 === c2) {
+                    dot1Element.style.backgroundColor = 'var(--dot-color)'; 
+                    firstDotClicked = null;
+                    phoneMessage.textContent = `Selección anulada. Elige el primer punto.`;
+                    return;
+                }
+                const isAdjacent = (Math.abs(r1 - r2) + Math.abs(c1 - c2) === 1);
+                if (!isAdjacent) {
+                    alert("Selección inválida: El segundo punto debe ser adyacente (horizontal o vertical).");
+                    dot1Element.style.backgroundColor = 'var(--dot-color)';
+                    firstDotClicked = null;
+                    updatePhoneDisplay();
+                    return;
+                }
+
+                const segments = getLineSegments({r: r1, c: c1}, {r: r2, c: c2});
+                
+                if (updateLineDrawing(segments, currentPlayer, 'check') === true) {
+                     alert("Esa línea ya está dibujada. Inténtalo de nuevo.");
+                    dot1Element.style.backgroundColor = 'var(--dot-color)';
+                    firstDotClicked = null;
+                    updatePhoneDisplay();
+                    return;
+                }
+                
+                updateLineDrawing(segments, currentPlayer, 'draw');
+
+                dot1Element.style.backgroundColor = 'var(--dot-color)'; 
+                firstDotClicked = null;
+                
+                showLineQuestion(r1, c1, r2, c2, segments);
+            }
+        }
+        
+        // --- LÓGICA DEL QUIZ DE INICIO (Multiple Choice) ---
+        
+        function showQuestion(player) {
+            quizActive = true;
+            quizPlayer = player;
+            
+            const currentQuiz = availableInitialQuizzes.pop(); 
+
+            quizHeader.textContent = `¡Pregunta de Inicio! (Turno de ${playerNames[player]})`;
+            gameQuestion.textContent = currentQuiz.question;
+            answerOptions.innerHTML = '';
+            
+            currentQuiz.options.forEach((option, index) => {
+                const button = document.createElement('button');
+                button.classList.add('answer-button');
+                button.textContent = option;
+                button.onclick = () => checkInitialQuizAnswer(index, currentQuiz.correctIndex);
+                answerOptions.appendChild(button);
+            });
+
+            questionBox.classList.add('visible');
+            startButton.style.display = 'none';
+        }
+
+        function checkInitialQuizAnswer(selectedIndex, correctIndex) {
+            if (!quizActive) return;
+            
+            const isCorrect = (selectedIndex === correctIndex);
+
+            if (quizPlayer === PLAYER_ONE) {
+                p1AnswerCorrect = isCorrect;
+                alert(`${playerNames[PLAYER_ONE]} ha respondido. Ahora le toca a ${playerNames[PLAYER_TWO]}.`);
+                showQuestion(PLAYER_TWO); 
+            } else { 
+                p2AnswerCorrect = isCorrect;
+                quizActive = false;
+                questionBox.classList.remove('visible');
+
+                let starter = PLAYER_ONE; 
+                let message = '';
+
+                if (p1AnswerCorrect && !p2AnswerCorrect) {
+                    starter = PLAYER_ONE;
+                    message = "¡Jugador 1 acertó! Él comienza el juego.";
+                } else if (!p1AnswerCorrect && p2AnswerCorrect) {
+                    starter = PLAYER_TWO;
+                    message = "¡Jugador 2 acertó! Él comienza el juego.";
+                } else if (p1AnswerCorrect && p2AnswerCorrect) {
+                    starter = PLAYER_ONE; 
+                    message = "¡Ambos acertaron! Empieza el Jugador 1.";
+                } else { 
+                    starter = PLAYER_ONE;
+                    message = "Ambos fallaron. Empieza el Jugador 1.";
+                }
+                
+                alert(`Resultado del Quiz: ${message}`);
+                
+                initializeGame(starter); 
+            }
+        }
+        
+        function startGame() {
+            p1AnswerCorrect = null;
+            p2AnswerCorrect = null;
+            
+            availableInitialQuizzes = [...initialQuizBank];
+            shuffleArray(availableInitialQuizzes);
+            
+            showQuestion(PLAYER_ONE);
+        }
+
+        function initializeGame(startingPlayer = PLAYER_ONE) {
+            gameActive = true;
+            currentPlayer = startingPlayer;
+            scores = { [PLAYER_ONE]: 0, [PLAYER_TWO]: 0 };
+            isDiceRolled = false; 
+            movesRemaining = 0;
+            firstDotClicked = null; 
+            
+            availableLineQuizzes = []; 
+            availableFinalQuizzes = []; 
+
+            boardWrapper.classList.add('active');
+            startButton.style.display = 'none';
+            phoneDisplay.style.display = 'flex'; // Asegurar que el móvil esté visible
+
+            linesGrid.innerHTML = '';
+            dotsGrid.innerHTML = '';
+            lines = [];
+
+            for (let r = 0; r < BOXES_M; r++) {
+                lines[r] = [];
+                for (let c = 0; c < BOXES_M; c++) {
+                    lines[r][c] = [0, 0, 0, 0];
+                }
+            }
+            
+            for (let r = 0; r < DOTS_N; r++) {
+                for (let c = 0; c < DOTS_N; c++) {
+                    const dot = document.createElement('div');
+                    dot.classList.add('dot');
+                    dot.dataset.r = r; 
+                    dot.dataset.c = c;
+                    dot.addEventListener('click', handleDotClick); 
+                    dotsGrid.appendChild(dot);
+                }
+            }
+
+            for (let r = 0; r < BOXES_M; r++) {
+                for (let c = 0; c < BOXES_M; c++) {
+                    const box = document.createElement('div');
+                    box.classList.add('box');
+                    box.classList.remove('p1-closed', 'p2-closed');
+                    
+                    const label = document.createElement('div');
+                    label.classList.add('box-label');
+                    box.appendChild(label);
+
+                    const lineDirections = [
+                        { dir: 0, type: 'h' }, { dir: 1, type: 'v' }, 
+                        { dir: 2, type: 'h' }, { dir: 3, type: 'v' }
+                    ];
+
+                    lineDirections.forEach(({ dir, type }) => {
+                        const line = document.createElement('div');
+                        line.classList.add('box-line', type);
+                        line.dataset.r = r;
+                        line.dataset.c = c;
+                        line.dataset.dir = dir;
+                        line.style.backgroundColor = 'transparent';
+                        line.classList.remove('marked');
+
+                        box.appendChild(line);
+                    });
+
+                    linesGrid.appendChild(box);
+                }
+            }
+
+            updatePhoneDisplay();
+        }
+
+        // --- INICIALIZACIÓN DE EVENTOS ---
+        startButton.addEventListener('click', startGame);
+        restartButton.addEventListener('click', () => {
+            boardWrapper.classList.remove('active');
+            startButton.style.display = 'block';
+            phoneCenterDot.textContent = 'INICIO';
+            phoneCenterDot.classList.remove('dice');
+            phoneMessage.textContent = 'Pulsa Iniciar Juego';
+            phoneDisplay.removeEventListener('click', rollDice); 
+            phoneDisplay.style.display = 'flex'; 
+            updatePhoneDisplay('INICIO');
+        });
+
+    </script>
+</body>
+</html>
